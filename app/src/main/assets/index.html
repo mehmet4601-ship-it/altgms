@@ -1,0 +1,102 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Altin Gumus</title>
+<style>
+:root{--bg:#fff;--fg:#1b1f24;--mut:#6b7280;--line:#e5e7eb;--hd:#0f3460;--al:#0f9d6b;--sat:#d63031;--bek:#e0a21b;--card:#f6f7f9}
+@media(prefers-color-scheme:dark){:root{--bg:#10141a;--fg:#e6e8eb;--mut:#8b95a3;--line:#252c36;--hd:#1d3b6b;--card:#171d26}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif}
+header{padding:12px 14px 4px}h1{font-size:17px;margin:0 0 3px}.mut{color:var(--mut)}small{color:var(--mut)}
+.bar{display:flex;gap:8px;padding:6px 14px 10px;align-items:center;flex-wrap:wrap}
+button{font:inherit;padding:9px 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+button.go{background:var(--hd);color:#fff;border-color:var(--hd)}
+table{border-collapse:collapse;width:100%}th,td{padding:9px 6px;border-bottom:1px solid var(--line);text-align:center}
+th{font-size:12px;color:var(--mut);font-weight:600}td:first-child,th:first-child{text-align:left;padding-left:14px}td:last-child,th:last-child{padding-right:14px}
+tr.sel td{background:var(--card)}tr.ens{cursor:pointer}
+.tag{display:inline-block;min-width:44px;padding:4px 6px;border-radius:6px;color:#fff;font-weight:700;font-size:12px;cursor:pointer;border:2px solid transparent}
+.AL{background:var(--al)}.SAT{background:var(--sat)}.BEKLE{background:var(--bek)}.YOK{background:#8b95a3}
+.tag.on{border-color:var(--fg)}
+#det{margin:12px 14px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+#det h2{font-size:16px;margin:0 0 4px}.big{font-size:22px;font-weight:700}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.k{padding:8px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--line)}
+.k b{display:block;font-size:16px}.k span{color:var(--mut);font-size:12px}
+.st b{color:var(--sat)}.h1 b,.h2 b{color:var(--al)}
+.note{margin-top:10px;font-size:12px;color:var(--mut)}
+footer{padding:4px 14px 20px;color:var(--mut);font-size:12px}
+</style></head><body>
+<header><h1>Altin / Gumus - Gun Ici Seviyeler</h1><div class="mut" id="ozet">YENILE'ye dokun.</div></header>
+<div class="bar"><button class="go" id="yenile">YENILE</button>
+<label class="mut"><input type="checkbox" id="oto"> Otomatik (60 sn)</label></div>
+<table><thead><tr><th>Enstruman</th><th>Fiyat</th><th>1 saat</th><th>2 saat</th><th>4 saat</th></tr></thead><tbody id="tb"></tbody></table>
+<div id="det" style="display:none"></div>
+<footer>Ons: COMEX vadeli (GC=F, SI=F), dolar. Gram = ons x USDTRY / 31,1035; kuyumcu/banka fiyatindan farkli olabilir.
+Veri Yahoo Finance, gecikmeli olabilir. Sinyaller tamamlanmis mumlara gore hesaplanir. Seviyeler ATR'ye dayali bir hesaptir, tahmin degildir;
+kurallar gecmis veride test edilmemistir. Kaldiracli islemde kayip hizli olur. Yatirim tavsiyesi degildir.</footer>
+<script src="analiz.js"></script>
+<script>
+var ENS=[{id:"ao",ad:"Altin (ons, $)",d:2,kind:"ons",s:"GC=F"},{id:"go",ad:"Gumus (ons, $)",d:3,kind:"ons",s:"SI=F"},
+         {id:"ag",ad:"Altin (gram, TL)",d:2,kind:"gram",s:"GC=F"},{id:"gg",ad:"Gumus (gram, TL)",d:2,kind:"gram",s:"SI=F"}];
+var TF=[1,2,4],ham={},sonuc={},sel={e:"ao",t:1},timer=null,bekle=0;
+function $(i){return document.getElementById(i)}
+function nf(x,d){return x==null?"-":x.toLocaleString("tr-TR",{minimumFractionDigits:d,maximumFractionDigits:d})}
+function istek(){
+  ham={};bekle=3;$("yenile").disabled=true;$("ozet").textContent="Veri aliniyor...";
+  Android.fetch("gc","GC=F","1h","60d");Android.fetch("si","SI=F","1h","60d");Android.fetch("fx","USDTRY=X","1h","60d");
+}
+var hamId={gc:"gc",si:"si",fx:"fx"};
+function onData(id,txt){
+  var b=null;if(txt){try{b=seriCikar(JSON.parse(txt))}catch(e){}}
+  ham[id]=b&&b.length>60?b:null;bekle--;if(bekle>0)return;
+  $("yenile").disabled=false;hesapla();
+}
+function hesapla(){
+  var simdi=Math.floor(Date.now()/1000),eksik=[];sonuc={};
+  ENS.forEach(function(e){
+    var kay=e.s==="GC=F"?ham.gc:ham.si,seri=null;
+    if(kay){if(e.kind==="gram"){seri=ham.fx?gramYap(kay,ham.fx,31.1035):null}else seri=kay}
+    if(!seri){eksik.push(e.ad);return}
+    sonuc[e.id]={son:seri[seri.length-1],tf:{}};
+    TF.forEach(function(k){try{sonuc[e.id].tf[k]=tfAnaliz(seri,k,simdi)}catch(x){sonuc[e.id].tf[k]=null}});
+  });
+  var son=null;ENS.forEach(function(e){if(sonuc[e.id]){son=sonuc[e.id].son.t}});
+  var yas=son?Math.round((simdi-son)/60):null;
+  $("ozet").textContent=new Date().toLocaleTimeString("tr-TR")+(yas!=null?" | son mum "+yas+" dk once"+(yas>180?" (piyasa kapali olabilir)":""):"")+(eksik.length?" | veri yok: "+eksik.join(", "):"");
+  ciz();
+}
+function ciz(){
+  var h="";
+  ENS.forEach(function(e){
+    var s=sonuc[e.id];
+    h+='<tr class="ens'+(sel.e===e.id?" sel":"")+'"><td><b>'+e.ad+'</b></td><td>'+(s?nf(s.son.c,e.d):"-")+'</td>';
+    TF.forEach(function(k){var a=s&&s.tf[k];
+      h+='<td>'+(a?'<span class="tag '+a.sinyal+(sel.e===e.id&&sel.t===k?" on":"")+'" data-e="'+e.id+'" data-t="'+k+'">'+a.sinyal+'</span>':'<span class="tag YOK">-</span>')+'</td>'});
+    h+='</tr>'});
+  $("tb").innerHTML=h;
+  document.querySelectorAll(".tag[data-e]").forEach(function(x){x.onclick=function(){sel={e:x.dataset.e,t:+x.dataset.t};ciz()}});
+  detay();
+}
+function detay(){
+  var e=ENS.filter(function(x){return x.id===sel.e})[0],s=sonuc[sel.e],a=s&&s.tf[sel.t],d=$("det");
+  if(!a){d.style.display="none";return}
+  d.style.display="block";var D=e.d,v=a.seviye,h='<h2>'+e.ad+' - '+sel.t+' saatlik mum</h2>';
+  h+='<div><span class="big">'+nf(a.fiyat,D)+'</span> &nbsp;<span class="tag '+a.sinyal+'">'+a.sinyal+'</span> <small>trend: '+a.trend+' | RSI '+a.rsi.toFixed(0)+'</small></div>';
+  if(v){
+    var p=function(x){return(100*(x-v.giris)/v.giris>=0?"+":"")+(100*(x-v.giris)/v.giris).toFixed(2)+"%"};
+    h+='<div class="note">'+a.kurulum+'</div><div class="g">'+
+    '<div class="k"><span>'+(v.yon==="AL"?"ALIS (giris)":"SATIS (giris)")+'</span><b>'+nf(v.giris,D)+'</b></div>'+
+    '<div class="k st"><span>ZARAR DURDUR</span><b>'+nf(v.stop,D)+'</b><span>'+p(v.stop)+'</span></div>'+
+    '<div class="k h1"><span>HEDEF 1 (1R)</span><b>'+nf(v.hedef1,D)+'</b><span>'+p(v.hedef1)+'</span></div>'+
+    '<div class="k h2"><span>HEDEF 2 (2R)</span><b>'+nf(v.hedef2,D)+'</b><span>'+p(v.hedef2)+'</span></div></div>';
+    var yakin=(v.yon==="AL"&&a.direnc!=null&&a.direnc<v.hedef1)||(v.yon==="SAT"&&a.destek!=null&&a.destek>v.hedef1);
+    if(yakin)h+='<div class="note"><b>Dikkat:</b> '+(v.yon==="AL"?"direnc "+nf(a.direnc,D):"destek "+nf(a.destek,D))+' hedef 1\'den once geliyor; cikisi orada dusun.</div>';
+    h+='<div class="note">'+(v.yon==="AL"?"AL: fiyat girisi yukari goruyorsa. ":"SAT: elindeki pozisyondan cikis ya da (yapabiliyorsan) kisa pozisyon. ")+'Risk/odul 1:2. Stop, '+nf(v.risk,D)+' fiyat uzakligi (ATR bazli).</div>';
+  }else{
+    h+='<div class="note">Su an net sinyal yok. Beklerken izlenecek seviyeler:</div><div class="g">'+
+    '<div class="k"><span>Destek</span><b>'+nf(a.destek,D)+'</b></div><div class="k"><span>Direnc</span><b>'+nf(a.direnc,D)+'</b></div>'+
+    (a.bolge?'<div class="k"><span>'+a.bolge.yon+' (EMA20 civari)</span><b>'+nf(a.bolge.alt,D)+' - '+nf(a.bolge.ust,D)+'</b></div>':'<div class="k"><span>Trend yatay</span><b>Bekle</b></div>')+
+    '<div class="k"><span>ATR (ortalama mum boyu)</span><b>'+nf(a.atr,D)+'</b></div></div>';
+  }
+  if(v)h+='<div class="g"><div class="k"><span>Destek</span><b>'+nf(a.destek,D)+'</b></div><div class="k"><span>Direnc</span><b>'+nf(a.direnc,D)+'</b></div></div>';
+  d.innerHTML=h;
+}
+$("yenile").onclick=istek;
+$("oto").onchange=function(){if(timer){clearInterval(timer);timer=null}if($("oto").checked){timer=setInterval(function(){if(bekle<=0)istek()},60000)}};
+</script></body></html>
